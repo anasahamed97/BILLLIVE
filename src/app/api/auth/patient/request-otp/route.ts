@@ -80,24 +80,33 @@ export async function POST(request: Request) {
     const { code, hash } = generateSimulatedOtp();
     const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
 
-    const { error: insertErr } = await admin.from("simulated_otps").insert({
-      phone_e164: phone,
-      otp_hash: hash,
-      is_simulated: true,
-      expires_at: expiresAt,
+    const { error: rpcErr } = await admin.rpc("request_simulated_otp", {
+      p_phone_e164: phone,
+      p_otp_hash: hash,
+      p_expires_at: expiresAt,
     });
 
-    if (insertErr) {
-      return NextResponse.json({ error: insertErr.message }, { status: 500 });
+    if (rpcErr) {
+      const status = rpcErr.message.includes("Too many OTP requests") ? 429 : 500;
+      return NextResponse.json({ error: rpcErr.message }, { status });
     }
+
+    // NEVER return simulated_otp from a public deployment
+    const host = request.headers.get("host") || "";
+    const isLocalHost = host.startsWith("localhost") || host.startsWith("127.0.0.1");
+    const allowExposeCode =
+      isDemoMode() &&
+      process.env.NODE_ENV !== "production" &&
+      !process.env.VERCEL &&
+      !process.env.VERCEL_ENV &&
+      isLocalHost;
 
     return NextResponse.json({
       ok: true,
       simulated: true,
       message: "DEMO: Simulated OTP generated (no real SMS sent).",
       expires_at: expiresAt,
-      // Only return simulated code when DEMO mode is explicitly enabled
-      simulated_otp: isDemoMode() ? code : undefined,
+      simulated_otp: allowExposeCode ? code : undefined,
     });
   } catch (err) {
     return NextResponse.json(

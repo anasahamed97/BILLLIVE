@@ -57,6 +57,16 @@ export const recordDepositSchema = z.object({
   idempotency_key: z.string().trim().min(8),
 });
 
+export const recordRefundSchema = z.object({
+  admission_id: z.string().uuid(),
+  amount_rupees: z
+    .string()
+    .trim()
+    .regex(/^\d+(\.\d{1,2})?$/, "Enter a positive refund amount."),
+  reason: z.string().trim().min(5, "Reason must be at least 5 characters.").max(500),
+  idempotency_key: z.string().trim().min(8),
+});
+
 export const queryTypeEnum = z.enum([
   "unrecognized_service",
   "incorrect_quantity",

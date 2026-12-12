@@ -3,7 +3,7 @@ import { createAdminSupabase } from "@/lib/supabase/admin";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { phoneOtpVerifySchema, normalizePhoneE164 } from "@/lib/validators";
-import { hashToken, verifyOtpHash } from "@/lib/security";
+import { hashToken } from "@/lib/security";
 
 export async function POST(request: Request) {
   if (!isSupabaseConfigured()) {
@@ -43,61 +43,60 @@ export async function POST(request: Request) {
       }
     }
 
-    // Fetch latest unconsumed OTP for phone
-    const { data: otpRow } = await admin
-      .from("simulated_otps")
-      .select("id, otp_hash, attempts, expires_at, consumed_at")
-      .eq("phone_e164", phone)
-      .is("consumed_at", null)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    // Atomically verify & consume OTP on PostgreSQL (rate-limited & race-safe)
+    const otpHash = hashToken(`otp:${parsed.data.otp}`);
+    const { data: otpRes, error: otpRpcErr } = await admin.rpc("consume_simulated_otp", {
+      p_phone_e164: phone,
+      p_otp_hash: otpHash,
+    });
 
-    if (!otpRow) {
+    if (otpRpcErr) {
+      return NextResponse.json({ error: otpRpcErr.message }, { status: 500 });
+    }
+
+    const result = otpRes as { ok?: boolean; status?: number; error?: string } | null;
+    if (!result?.ok) {
       return NextResponse.json(
-        { error: "No active OTP found. Request a new code." },
-        { status: 401 }
+        { error: result?.error || "OTP verification failed." },
+        { status: result?.status || 401 }
       );
     }
 
-    if (new Date(otpRow.expires_at).getTime() < Date.now()) {
-      return NextResponse.json({ error: "OTP has expired." }, { status: 401 });
-    }
-
-    if (otpRow.attempts >= 5) {
-      return NextResponse.json(
-        { error: "Too many invalid attempts. Request a new OTP." },
-        { status: 429 }
-      );
-    }
-
-    const valid = verifyOtpHash(parsed.data.otp, otpRow.otp_hash);
-    if (!valid) {
-      await admin
-        .from("simulated_otps")
-        .update({ attempts: otpRow.attempts + 1 })
-        .eq("id", otpRow.id);
-      return NextResponse.json({ error: "Incorrect verification code." }, { status: 401 });
-    }
-
-    // Consume OTP
-    await admin
-      .from("simulated_otps")
-      .update({ consumed_at: new Date().toISOString() })
-      .eq("id", otpRow.id);
-
-    // Look up patient's linked Supabase Auth user
+    // Look up patient's linked profile strictly by profile_id (never trust profiles.email)
     const { data: patient } = await admin
       .from("patients")
-      .select("profile_id, profiles(email)")
+      .select("id, profile_id")
       .eq("phone_e164", phone)
       .maybeSingle();
 
-    const profileRel = patient?.profiles as unknown as { email?: string } | null;
-    const email = profileRel?.email;
-    if (!email) {
+    if (!patient?.profile_id) {
       return NextResponse.json(
         { error: "Patient account is not linked to an auth login." },
+        { status: 404 }
+      );
+    }
+
+    const { data: profile } = await admin
+      .from("profiles")
+      .select("id, role, active")
+      .eq("id", patient.profile_id)
+      .maybeSingle();
+
+    if (!profile || !profile.active || profile.role !== "patient") {
+      return NextResponse.json(
+        { error: "OTP login is permitted only for active patient accounts." },
+        { status: 403 }
+      );
+    }
+
+    // Fetch authoritative auth email directly from Supabase Auth by profile_id
+    const { data: authUserData, error: authUserErr } = await admin.auth.admin.getUserById(
+      patient.profile_id
+    );
+    const email = authUserData?.user?.email;
+    if (authUserErr || !email) {
+      return NextResponse.json(
+        { error: "Patient auth user could not be verified." },
         { status: 404 }
       );
     }
