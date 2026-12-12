@@ -152,8 +152,10 @@ export function StaffWorkspace({
   const [reversalTarget, setReversalTarget] = useState<EventRow | null>(null);
   const [reversalReason, setReversalReason] = useState("");
 
-  // Deposit form
+  // Deposit & Refund forms
   const [depositRupees, setDepositRupees] = useState("5000");
+  const [refundRupees, setRefundRupees] = useState("");
+  const [refundReason, setRefundReason] = useState("");
 
   // Query response
   const [replyText, setReplyText] = useState<Record<string, string>>({});
@@ -380,6 +382,35 @@ export function StaffWorkspace({
       await fetchAll();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to record deposit.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRefund(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedAdmissionId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/billing/refund", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          admission_id: selectedAdmissionId,
+          amount_rupees: refundRupees,
+          reason: refundReason.trim(),
+          idempotency_key: generateIdempotencyKey("rfd"),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Refund failed.");
+      notify(`Refund issued: ${formatINR(Math.abs(data.event.amount_paise))}`);
+      setRefundRupees("");
+      setRefundReason("");
+      await fetchAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to issue refund.");
     } finally {
       setBusy(false);
     }
@@ -747,20 +778,56 @@ export function StaffWorkspace({
               </form>
 
               {canReverseOrAdjust && selectedAdmissionId && (
-                <div className="pt-3 border-t border-slate-100 space-y-2">
-                  <Label className="mb-0">Record Advance Deposit (₹)</Label>
-                  <div className="flex gap-2">
+                <>
+                  <div className="pt-3 border-t border-slate-100 space-y-2">
+                    <Label className="mb-0">Record Advance Deposit (₹)</Label>
+                    <div className="flex gap-2">
+                      <Input
+                        type="text"
+                        value={depositRupees}
+                        onChange={(e) => setDepositRupees(e.target.value)}
+                      />
+                      <Button type="button" variant="outline" onClick={handleDeposit} disabled={busy}>
+                        <Wallet className="h-4 w-4" />
+                        Deposit
+                      </Button>
+                    </div>
+                  </div>
+
+                  <form onSubmit={handleRefund} className="pt-3 border-t border-slate-100 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <Label className="mb-0">Issue Deposit Refund (₹)</Label>
+                      <span className="text-[11px] text-slate-500 tabular-nums">
+                        Unused: {formatINR(selectedSummary.remaining_deposit_paise)}
+                      </span>
+                    </div>
+                    <div className="flex gap-2">
+                      <Input
+                        type="text"
+                        placeholder="Amount (₹)"
+                        value={refundRupees}
+                        onChange={(e) => setRefundRupees(e.target.value)}
+                        required
+                      />
+                      <Button
+                        type="submit"
+                        variant="outline"
+                        disabled={busy || !refundRupees.trim() || refundReason.trim().length < 5}
+                      >
+                        <Undo2 className="h-4 w-4" />
+                        Refund
+                      </Button>
+                    </div>
                     <Input
                       type="text"
-                      value={depositRupees}
-                      onChange={(e) => setDepositRupees(e.target.value)}
+                      placeholder="Mandatory refund reason (min 5 chars)"
+                      value={refundReason}
+                      onChange={(e) => setRefundReason(e.target.value)}
+                      minLength={5}
+                      required
                     />
-                    <Button type="button" variant="outline" onClick={handleDeposit} disabled={busy}>
-                      <Wallet className="h-4 w-4" />
-                      Deposit
-                    </Button>
-                  </div>
-                </div>
+                  </form>
+                </>
               )}
             </CardContent>
           </Card>

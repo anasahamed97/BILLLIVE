@@ -1,6 +1,17 @@
 import crypto from "node:crypto";
 
-const SECRET = process.env.BILLLIVE_TOKEN_SECRET || "billlive-local-dev-secret-change-in-production";
+function getTokenSecret(): string {
+  const configured = process.env.BILLLIVE_TOKEN_SECRET?.trim();
+  if (configured && configured.length >= 16) {
+    return configured;
+  }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "BILLLIVE_TOKEN_SECRET must be set (min 16 characters) in production."
+    );
+  }
+  return "billlive-local-dev-secret-change-in-production";
+}
 
 /**
  * Generate a high-entropy random token for QR access.
@@ -12,7 +23,7 @@ export function generateQrToken(): { rawToken: string; tokenHash: string } {
 }
 
 export function hashToken(rawToken: string): string {
-  return crypto.createHmac("sha256", SECRET).update(rawToken).digest("hex");
+  return crypto.createHmac("sha256", getTokenSecret()).update(rawToken).digest("hex");
 }
 
 /**

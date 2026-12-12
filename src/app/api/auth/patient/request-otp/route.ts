@@ -4,6 +4,8 @@ import { isSupabaseConfigured, isDemoMode } from "@/lib/supabase/config";
 import { phoneOtpRequestSchema, normalizePhoneE164 } from "@/lib/validators";
 import { generateSimulatedOtp, hashToken } from "@/lib/security";
 
+const SEEDED_DEMO_PHONES = new Set(["+919820011001", "+919820011002"]);
+
 export async function POST(request: Request) {
   if (!isSupabaseConfigured()) {
     return NextResponse.json(
@@ -50,7 +52,7 @@ export async function POST(request: Request) {
     // Look up patient registered at admission
     const { data: patient } = await admin
       .from("patients")
-      .select("id, hospital_id, profile_id")
+      .select("id, hospital_id, profile_id, is_demo")
       .eq("phone_e164", phone)
       .maybeSingle();
 
@@ -91,15 +93,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: rpcErr.message }, { status });
     }
 
-    // NEVER return simulated_otp from a public deployment
-    const host = request.headers.get("host") || "";
-    const isLocalHost = host.startsWith("localhost") || host.startsWith("127.0.0.1");
-    const allowExposeCode =
-      isDemoMode() &&
-      process.env.NODE_ENV !== "production" &&
-      !process.env.VERCEL &&
-      !process.env.VERCEL_ENV &&
-      isLocalHost;
+    // Only expose simulated_otp when demo mode is enabled AND the phone is a seeded synthetic demo number
+    const isSeededDemoPhone = Boolean(patient.is_demo) && SEEDED_DEMO_PHONES.has(phone);
+    const allowExposeCode = isDemoMode() && isSeededDemoPhone;
 
     return NextResponse.json({
       ok: true,

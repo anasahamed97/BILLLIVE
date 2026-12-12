@@ -35,6 +35,8 @@ supabase/
     0002_rls.sql             # Strict RLS for hospital, department & patient isolation
     0003_functions.sql       # Atomic RPCs (post_charge, post_reversal, post_adjustment, ...)
     0004_seed.sql            # Synthetic hospital, departments & catalogue services
+    0005_security_fixes.sql  # Hardening: takeover, approval, reversal, idempotency, RLS, OTP, refunds
+    0006_service_role_grants.sql # Schema, table, sequence & function grants for service_role
   tests/
     rls_verification.sql     # Repeatable SQL verification script
 scripts/
@@ -79,6 +81,8 @@ tests/
    - `supabase/migrations/0002_rls.sql`
    - `supabase/migrations/0003_functions.sql`
    - `supabase/migrations/0004_seed.sql`
+   - `supabase/migrations/0005_security_fixes.sql`
+   - `supabase/migrations/0006_service_role_grants.sql`
 4. **Seed synthetic DEMO accounts & ledger**
    ```bash
    node --env-file=.env.local scripts/seed-demo.mjs
@@ -110,7 +114,7 @@ tests/
 ## Deployment (Vercel + Supabase)
 
 1. Push repository to GitHub and import into **Vercel**.
-2. Add the environment variables from `.env.example` in Vercel Project Settings (keep `SUPABASE_SERVICE_ROLE_KEY` server-only).
+2. Add the environment variables from `.env.example` in Vercel Project Settings (keep `SUPABASE_SERVICE_ROLE_KEY` server-only). **In production, `BILLLIVE_TOKEN_SECRET` (min 16 chars) is required** — token/OTP hashing will throw if it is missing.
 3. Set `NEXT_PUBLIC_APP_URL` to your deployed Vercel URL so generated QR tokens point to `/verify?t=...`.
 4. For production use, replace the clearly labelled simulated OTP flow with a real SMS OTP provider (e.g. Supabase Phone Auth + Twilio) and rotate `BILLLIVE_TOKEN_SECRET`.
 
