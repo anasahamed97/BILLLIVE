@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Activity, ArrowLeft, KeyRound, Mail } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
-import { Button, Card, CardContent, CardHeader, CardTitle, Input, Label } from "@/components/ui/primitives";
+import { Button, Card, CardContent, CardHeader, Input, Label } from "@/components/ui/primitives";
 import { SetupNotice } from "@/components/SetupNotice";
 
 type LoginTab = "hospital" | "patient";
@@ -107,7 +107,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center px-4 py-10">
+    <main className="min-h-screen bg-slate-50 flex flex-col items-center justify-center px-4 py-10">
       <div className="w-full max-w-md space-y-5">
         <div className="flex items-center justify-between">
           <Link
@@ -167,10 +167,10 @@ export default function LoginPage() {
                 Patient (Email OTP)
               </button>
             </div>
-            <CardTitle className="pt-3 flex items-center gap-2">
+            <h2 className="text-sm font-semibold tracking-tight text-slate-900 pt-3 flex items-center gap-2">
               <Mail className="h-4 w-4 text-teal-700" />
               {tab === "hospital" ? "Hospital Email Sign In" : "Patient Email Verification"}
-            </CardTitle>
+            </h2>
           </CardHeader>
 
           <CardContent className="space-y-4">
@@ -275,6 +275,6 @@ export default function LoginPage() {
           </CardContent>
         </Card>
       </div>
-    </div>
+    </main>
   );
 }

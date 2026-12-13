@@ -4,7 +4,7 @@ import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, KeyRound, QrCode } from "lucide-react";
-import { Button, Card, CardContent, CardHeader, CardTitle, Input, Label } from "@/components/ui/primitives";
+import { Button, Card, CardContent, CardHeader, Input, Label } from "@/components/ui/primitives";
 
 function VerifyContent() {
   const router = useRouter();
@@ -63,7 +63,7 @@ function VerifyContent() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center px-4 py-10">
+    <main className="min-h-screen bg-slate-50 flex flex-col items-center justify-center px-4 py-10">
       <div className="w-full max-w-md space-y-5">
         <div className="flex items-center justify-between">
           <Link href="/" className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900">
@@ -74,10 +74,10 @@ function VerifyContent() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
+            <h1 className="font-semibold tracking-tight text-slate-900 flex items-center gap-2 text-base">
               <QrCode className="h-5 w-5 text-teal-700" />
               Secure QR Bill Access
-            </CardTitle>
+            </h1>
             <p className="text-xs text-slate-500">
               QR codes contain only a random, expiring token — zero patient or billing data. Complete email OTP verification to start an authenticated session.
             </p>
@@ -144,13 +144,13 @@ function VerifyContent() {
           </CardContent>
         </Card>
       </div>
-    </div>
+    </main>
   );
 }
 
 export default function VerifyPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-slate-50 flex items-center justify-center text-sm text-slate-500">Loading verifier…</div>}>
+    <Suspense fallback={<main className="min-h-screen bg-slate-50 flex items-center justify-center text-sm text-slate-500">Loading verifier…</main>}>
       <VerifyContent />
     </Suspense>
   );
