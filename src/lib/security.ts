@@ -25,19 +25,3 @@ export function generateQrToken(): { rawToken: string; tokenHash: string } {
 export function hashToken(rawToken: string): string {
   return crypto.createHmac("sha256", getTokenSecret()).update(rawToken).digest("hex");
 }
-
-/**
- * Generate a 6-digit simulated OTP (clearly labelled DEMO in UI).
- */
-export function generateSimulatedOtp(): { code: string; hash: string } {
-  const num = crypto.randomInt(100000, 1000000);
-  const code = String(num);
-  return { code, hash: hashToken(`otp:${code}`) };
-}
-
-export function verifyOtpHash(code: string, expectedHash: string): boolean {
-  const actual = Buffer.from(hashToken(`otp:${code}`), "hex");
-  const expected = Buffer.from(expectedHash, "hex");
-  if (actual.length !== expected.length) return false;
-  return crypto.timingSafeEqual(actual, expected);
-}

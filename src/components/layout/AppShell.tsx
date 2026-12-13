@@ -18,10 +18,8 @@ import {
   Users,
   Building2,
   ListChecks,
-  Columns2,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { isDemoMode } from "@/lib/supabase/config";
 import { cn } from "@/lib/utils";
 import type { UserRole } from "@/lib/money";
 import { Badge } from "@/components/ui/primitives";
@@ -48,7 +46,6 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     { href: "/staff/approvals", label: "Approvals", icon: ClipboardCheck },
     { href: "/staff/queries", label: "Queries", icon: MessageSquareWarning },
     { href: "/staff/history", label: "Audit Trail", icon: History },
-    { href: "/demo", label: "Side-by-Side", icon: Columns2 },
   ],
   billing: [
     { href: "/billing/dashboard", label: "Billing Desk", icon: LayoutDashboard },
@@ -57,7 +54,6 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     { href: "/staff/queries", label: "Dispute Inbox", icon: MessageSquareWarning },
     { href: "/staff/approvals", label: "Approvals", icon: ClipboardCheck },
     { href: "/staff/history", label: "Audit Trail", icon: History },
-    { href: "/demo", label: "Side-by-Side", icon: Columns2 },
   ],
   admin: [
     { href: "/admin/dashboard", label: "System Overview", icon: LayoutDashboard },
@@ -67,7 +63,6 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     { href: "/admin/audit", label: "Audit Log", icon: ShieldCheck },
     { href: "/admin/settings", label: "Settings", icon: Settings },
     { href: "/staff/patients", label: "Patients", icon: Stethoscope },
-    { href: "/demo", label: "Side-by-Side", icon: Columns2 },
   ],
 };
 
@@ -83,19 +78,17 @@ export function AppShell({
   userName,
   hospitalName,
   departmentName,
-  isDemo = isDemoMode(),
   children,
 }: {
   role: UserRole;
   userName: string;
   hospitalName?: string | null;
   departmentName?: string | null;
-  isDemo?: boolean;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const nav = NAV_BY_ROLE[role].filter((item) => isDemo || item.href !== "/demo");
+  const nav = NAV_BY_ROLE[role];
 
   async function handleSignOut() {
     const supabase = createClient();
@@ -122,11 +115,6 @@ export function AppShell({
               </div>
             </div>
           </Link>
-          {isDemo && (
-            <Badge variant="amber" className="lg:mt-3">
-              DEMO — Synthetic Data
-            </Badge>
-          )}
         </div>
 
         <nav className="flex lg:flex-col gap-1 p-3 overflow-x-auto lg:overflow-visible flex-1">

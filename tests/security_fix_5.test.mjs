@@ -10,10 +10,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
+import { getTestSupabaseConfig } from "./test-env.mjs";
 
-const URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const { url: URL, anon: ANON, service: SERVICE } = getTestSupabaseConfig();
 
 test("Fix 5: RLS blocks direct ack/override inserts and cross-admission queries (real DB)", async () => {
   const admin = createClient(URL, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });

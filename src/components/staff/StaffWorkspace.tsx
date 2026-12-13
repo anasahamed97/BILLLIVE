@@ -177,6 +177,7 @@ export function StaffWorkspace({
   // Register patient modal
   const [showNewPatient, setShowNewPatient] = useState(false);
   const [newPatName, setNewPatName] = useState("");
+  const [newPatEmail, setNewPatEmail] = useState("");
   const [newPatPhone, setNewPatPhone] = useState("+91");
   const [newPatDept, setNewPatDept] = useState(userDepartmentId || "");
   const [newPatWard, setNewPatWard] = useState("General Ward");
@@ -527,6 +528,7 @@ export function StaffWorkspace({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           display_name: newPatName,
+          email: newPatEmail,
           phone: newPatPhone,
           department_id: newPatDept,
           ward_label: newPatWard,
@@ -537,6 +539,7 @@ export function StaffWorkspace({
       if (!res.ok) throw new Error(data.error || "Registration failed.");
       setShowNewPatient(false);
       setNewPatName("");
+      setNewPatEmail("");
       notify(`Admitted ${data.patient.display_name} (${data.admission.session_code})`);
       await fetchAll();
     } catch (err) {
@@ -1265,7 +1268,11 @@ export function StaffWorkspace({
                 <Input value={newPatName} onChange={(e) => setNewPatName(e.target.value)} required />
               </div>
               <div>
-                <Label>Mobile Number (for OTP login)</Label>
+                <Label>Patient Email (for OTP login)</Label>
+                <Input type="email" value={newPatEmail} onChange={(e) => setNewPatEmail(e.target.value)} placeholder="patient@example.com" required />
+              </div>
+              <div>
+                <Label>Mobile Number (contact info)</Label>
                 <Input value={newPatPhone} onChange={(e) => setNewPatPhone(e.target.value)} required />
               </div>
               <div className="grid grid-cols-2 gap-3">

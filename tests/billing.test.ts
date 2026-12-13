@@ -9,12 +9,9 @@ import {
   requiresProcedureApproval,
   type LedgerEventLike,
 } from "../src/lib/money.ts";
-import {
-  generateQrToken,
-  hashToken,
-  generateSimulatedOtp,
-  verifyOtpHash,
-} from "../src/lib/security.ts";
+import { generateQrToken, hashToken } from "../src/lib/security.ts";
+import { checkRateLimit, resetRateLimit } from "../src/lib/rate-limit.ts";
+import { getAppUrl } from "../src/lib/supabase/config.ts";
 
 test("integer paise parsing avoids floating-point corruption", () => {
   assert.equal(rupeesToPaise("19.99"), 1999);
@@ -37,19 +34,19 @@ test("formatINR formats exact integer paise in Indian numbering", () => {
 
 test("computeBillingSummary handles charges, reversals, adjustments, deposits, and refunds", () => {
   const events: LedgerEventLike[] = [
-    { id: "dep-1", event_type: "DEPOSIT", amount_paise: 2000000 }, // ₹20,000
-    { id: "chg-1", event_type: "CHARGE", amount_paise: 200000 },   // ₹2,000
-    { id: "adj-1", event_type: "ADJUSTMENT", amount_paise: -50000, original_event_id: "chg-1" }, // -₹500
-    { id: "chg-2", event_type: "CHARGE", amount_paise: 150000 },   // ₹1,500
-    { id: "chg-3", event_type: "CHARGE", amount_paise: 150000 },   // ₹1,500 duplicate
-    { id: "rev-3", event_type: "REVERSAL", amount_paise: -150000, original_event_id: "chg-3" }, // -₹1,500
+    { id: "dep-1", event_type: "DEPOSIT", amount_paise: 2000000 },
+    { id: "chg-1", event_type: "CHARGE", amount_paise: 200000 },
+    { id: "adj-1", event_type: "ADJUSTMENT", amount_paise: -50000, original_event_id: "chg-1" },
+    { id: "chg-2", event_type: "CHARGE", amount_paise: 150000 },
+    { id: "chg-3", event_type: "CHARGE", amount_paise: 150000 },
+    { id: "rev-3", event_type: "REVERSAL", amount_paise: -150000, original_event_id: "chg-3" },
   ];
 
   const sum = computeBillingSummary(events);
   assert.equal(sum.total_posted_charges_paise, 500000);
   assert.equal(sum.total_adjustments_paise, -50000);
   assert.equal(sum.total_reversals_paise, -150000);
-  assert.equal(sum.net_bill_paise, 300000); // ₹1,500 + ₹1,500 = ₹3,000
+  assert.equal(sum.net_bill_paise, 300000);
   assert.equal(sum.deposit_balance_paise, 2000000);
   assert.equal(sum.remaining_deposit_paise, 1700000);
   assert.equal(sum.estimated_liability_paise, 0);
@@ -67,7 +64,7 @@ test("computeBillingSummary handles charges, reversals, adjustments, deposits, a
 test("evaluateThresholdAlerts flags deposit consumption & OOP limits", () => {
   const sum = computeBillingSummary([
     { id: "dep-1", event_type: "DEPOSIT", amount_paise: 2000000 },
-    { id: "chg-1", event_type: "CHARGE", amount_paise: 1600000 }, // 80% used
+    { id: "chg-1", event_type: "CHARGE", amount_paise: 1600000 },
   ]);
   const alerts = evaluateThresholdAlerts(sum, {
     deposit_threshold_percent: 75,
@@ -114,9 +111,27 @@ test("QR access tokens are high-entropy and stored hashed only", () => {
   assert.notEqual(hashToken("tampered-token"), tokenHash);
 });
 
-test("simulated OTP uses 6 digits and timing-safe hash verification", () => {
-  const { code, hash } = generateSimulatedOtp();
-  assert.match(code, /^\d{6}$/);
-  assert.equal(verifyOtpHash(code, hash), true);
-  assert.equal(verifyOtpHash("000000" === code ? "111111" : "000000", hash), false);
+test("server rate limiter enforces max attempts and resets cleanly", () => {
+  const key = "test-rate-limit-key";
+  resetRateLimit(key);
+  assert.equal(checkRateLimit(key, 3, 60_000).allowed, true);
+  assert.equal(checkRateLimit(key, 3, 60_000).allowed, true);
+  assert.equal(checkRateLimit(key, 3, 60_000).allowed, true);
+  const blocked = checkRateLimit(key, 3, 60_000);
+  assert.equal(blocked.allowed, false);
+  assert.ok(blocked.retryAfterSeconds >= 1);
+  resetRateLimit(key);
+});
+
+test("getAppUrl refuses localhost fallback in production", () => {
+  const prevUrl = process.env.NEXT_PUBLIC_APP_URL;
+  const prevEnv = process.env.NODE_ENV;
+  try {
+    delete process.env.NEXT_PUBLIC_APP_URL;
+    (process.env as Record<string, string>).NODE_ENV = "production";
+    assert.throws(() => getAppUrl(), /NEXT_PUBLIC_APP_URL is required in production/);
+  } finally {
+    if (prevUrl !== undefined) process.env.NEXT_PUBLIC_APP_URL = prevUrl;
+    if (prevEnv !== undefined) (process.env as Record<string, string>).NODE_ENV = prevEnv;
+  }
 });

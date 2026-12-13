@@ -3,6 +3,8 @@ import QRCode from "qrcode";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { generateQrToken } from "@/lib/security";
+import { getAppUrl } from "@/lib/supabase/config";
+import { safeApiError } from "@/lib/api-errors";
 
 export async function POST(request: Request) {
   try {
@@ -55,10 +57,10 @@ export async function POST(request: Request) {
     });
 
     if (insErr) {
-      return NextResponse.json({ error: insErr.message }, { status: 500 });
+      return NextResponse.json({ error: safeApiError(insErr, "Could not create QR token.") }, { status: 500 });
     }
 
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+    const appUrl = getAppUrl();
     const verifyUrl = `${appUrl}/verify?t=${encodeURIComponent(rawToken)}`;
     const qrDataUrl = await QRCode.toDataURL(verifyUrl, {
       width: 240,
@@ -74,7 +76,7 @@ export async function POST(request: Request) {
     });
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to generate QR token." },
+      { error: safeApiError(err, "Failed to generate QR token.") },
       { status: 500 }
     );
   }

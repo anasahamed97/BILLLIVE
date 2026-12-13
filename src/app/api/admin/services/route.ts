@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { createServiceSchema } from "@/lib/validators";
 import { rupeesToPaise } from "@/lib/money";
+import { safeApiError } from "@/lib/api-errors";
 
 export async function POST(request: Request) {
   try {
@@ -53,7 +54,7 @@ export async function POST(request: Request) {
       .single();
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 400 });
+      return NextResponse.json({ error: safeApiError(error, "Could not create catalogue service.") }, { status: 400 });
     }
 
     await supabase.from("service_price_history").insert({
@@ -67,7 +68,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, service: svc });
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to create service." },
+      { error: safeApiError(err, "Failed to create service.") },
       { status: 500 }
     );
   }

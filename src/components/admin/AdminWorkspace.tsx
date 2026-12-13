@@ -325,13 +325,22 @@ export function AdminWorkspace({
                   {stRole === "staff" && (
                     <div>
                       <Label>Department</Label>
-                      <Select value={stDept} onChange={(e) => setStDept(e.target.value)} required>
-                        {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                      <Select value={stDept} onChange={(e) => setStDept(e.target.value)} required disabled={departments.length === 0}>
+                        {departments.length === 0 ? (
+                          <option value="">Create a department first</option>
+                        ) : (
+                          departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)
+                        )}
                       </Select>
                     </div>
                   )}
                 </div>
-                <Button type="submit" className="w-full" disabled={busy}>Create Account</Button>
+                {stRole === "staff" && departments.length === 0 && (
+                  <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2.5 py-1.5">
+                    Create at least one department under <strong>Departments</strong> before adding department-scoped staff.
+                  </p>
+                )}
+                <Button type="submit" className="w-full" disabled={busy || (stRole === "staff" && departments.length === 0)}>Create Account</Button>
               </form>
             </CardContent>
           </Card>
@@ -375,12 +384,18 @@ export function AdminWorkspace({
           <Card className="lg:col-span-8">
             <CardHeader><CardTitle>Departments</CardTitle></CardHeader>
             <CardContent className="divide-y divide-slate-100">
-              {departments.map((d) => (
-                <div key={d.id} className="py-3 flex justify-between text-sm">
-                  <span className="font-medium text-slate-900">{d.name}</span>
-                  <Badge variant="neutral">{d.code}</Badge>
+              {departments.length === 0 ? (
+                <div className="py-8 text-center text-xs text-slate-500">
+                  No departments yet. Add your first department (for example Diagnostics or Cardiology) on the left to unlock service catalogues and department-scoped staff accounts.
                 </div>
-              ))}
+              ) : (
+                departments.map((d) => (
+                  <div key={d.id} className="py-3 flex justify-between text-sm">
+                    <span className="font-medium text-slate-900">{d.name}</span>
+                    <Badge variant="neutral">{d.code}</Badge>
+                  </div>
+                ))
+              )}
             </CardContent>
           </Card>
         </div>
@@ -398,8 +413,12 @@ export function AdminWorkspace({
                   <div><Label>Category</Label><Input value={svcCategory} onChange={(e) => setSvcCategory(e.target.value)} required /></div>
                   <div>
                     <Label>Department</Label>
-                    <Select value={svcDept} onChange={(e) => setSvcDept(e.target.value)} required>
-                      {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                    <Select value={svcDept} onChange={(e) => setSvcDept(e.target.value)} required disabled={departments.length === 0}>
+                      {departments.length === 0 ? (
+                        <option value="">Create a department first</option>
+                      ) : (
+                        departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)
+                      )}
                     </Select>
                   </div>
                   <div><Label>Price (₹)</Label><Input value={svcPrice} onChange={(e) => setSvcPrice(e.target.value)} placeholder="2500" required /></div>
@@ -408,7 +427,7 @@ export function AdminWorkspace({
                       <input type="checkbox" checked={svcApproval} onChange={(e) => setSvcApproval(e.target.checked)} />
                       Approval req.
                     </label>
-                    <Button type="submit" disabled={busy}>Add</Button>
+                    <Button type="submit" disabled={busy || departments.length === 0}>Add</Button>
                   </div>
                 </form>
               </CardContent>
@@ -434,7 +453,14 @@ export function AdminWorkspace({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {services.map((s) => (
+                  {services.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-8 text-center text-slate-500">
+                        No catalogue services yet. Create a department first, then add services and prices so staff can post charges.
+                      </td>
+                    </tr>
+                  ) : (
+                    services.map((s) => (
                     <tr key={s.id}>
                       <td className="py-2.5 pr-3 font-medium text-slate-900">
                         {s.service_name} <span className="text-slate-400">({s.code})</span>
@@ -458,7 +484,8 @@ export function AdminWorkspace({
                         </div>
                       </td>
                     </tr>
-                  ))}
+                  ))
+                  )}
                 </tbody>
               </table>
             </CardContent>

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { postAdjustmentSchema } from "@/lib/validators";
 import { rupeesToPaise } from "@/lib/money";
+import { safeApiError } from "@/lib/api-errors";
 
 export async function POST(request: Request) {
   try {
@@ -31,13 +32,13 @@ export async function POST(request: Request) {
     });
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 400 });
+      return NextResponse.json({ error: safeApiError(error, "Could not post adjustment.") }, { status: 400 });
     }
 
     return NextResponse.json({ ok: true, event: data });
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to post adjustment." },
+      { error: safeApiError(err, "Failed to post adjustment.") },
       { status: 500 }
     );
   }

@@ -3,7 +3,6 @@ import {
   Activity,
   ArrowRight,
   ClipboardCheck,
-  Columns2,
   Lock,
   MessageSquareWarning,
   QrCode,
@@ -12,11 +11,8 @@ import {
   FileSpreadsheet,
 } from "lucide-react";
 import { Badge, Button, Card, CardContent } from "@/components/ui/primitives";
-import { isDemoMode } from "@/lib/supabase/config";
 
 export default function HomePage() {
-  const demo = isDemoMode();
-
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
       {/* Header */}
@@ -37,21 +33,12 @@ export default function HomePage() {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
-            {demo && <Badge variant="amber" className="hidden sm:inline-flex">DEMO Environment</Badge>}
             <Link href="/verify">
               <Button variant="outline" size="sm">
                 <QrCode className="h-3.5 w-3.5" />
                 QR Access
               </Button>
             </Link>
-            {demo && (
-              <Link href="/demo">
-                <Button variant="ghost" size="sm" className="hidden sm:inline-flex">
-                  <Columns2 className="h-3.5 w-3.5" />
-                  Side-by-Side
-                </Button>
-              </Link>
-            )}
             <Link href="/login">
               <Button size="sm">
                 Sign In
@@ -89,17 +76,9 @@ export default function HomePage() {
                   Verify QR Token
                 </Button>
               </Link>
-              {demo && (
-                <Link href="/demo">
-                  <Button variant="outline" size="lg">
-                    <Columns2 className="h-4 w-4" />
-                    Side-by-Side Demo
-                  </Button>
-                </Link>
-              )}
             </div>
             <p className="mt-4 text-xs text-slate-500">
-              No public sign-up. Hospital administrators provision staff and billing accounts. Patients are registered at admission with a mobile number and verified via OTP (simulated in demo mode).
+              No public sign-up. Hospital administrators provision staff and billing accounts. Patients are registered at admission with an email address and verified via an 8-digit email OTP.
             </p>
           </div>
 
@@ -197,8 +176,8 @@ export default function HomePage() {
 
       <footer className="border-t border-slate-200 bg-white py-6">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
-          <div>BillLive — Real-Time Hospital Billing Transparency (Non-AI Core)</div>
-          <div>All demonstration data, OTP verification, and insurance limits are synthetic.</div>
+          <div>BillLive — Real-Time Hospital Billing Transparency</div>
+          <div>Immutable integer-paise ledger · PostgreSQL RLS · Email OTP</div>
         </div>
       </footer>
     </div>

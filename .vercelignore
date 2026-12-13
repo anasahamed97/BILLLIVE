@@ -1,0 +1,23 @@
+# Dependencies & build outputs
+/node_modules
+/.next
+/out
+*.tsbuildinfo
+
+# Local environment & secrets
+.env
+.env.local
+.env*.local
+
+# Version control & OS files
+/.git
+.gitignore
+.DS_Store
+Thumbs.db
+*.log
+
+# Non-runtime root directories (migrations, local setup scripts, tests, docs)
+/supabase
+/scripts
+/tests
+/README.md

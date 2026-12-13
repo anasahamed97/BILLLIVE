@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { postChargeSchema } from "@/lib/validators";
+import { safeApiError } from "@/lib/api-errors";
 
 export async function POST(request: Request) {
   try {
@@ -33,13 +34,13 @@ export async function POST(request: Request) {
     });
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 400 });
+      return NextResponse.json({ error: safeApiError(error, "Could not post charge.") }, { status: 400 });
     }
 
     return NextResponse.json({ ok: true, event: data });
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to post charge." },
+      { error: safeApiError(err, "Failed to post charge.") },
       { status: 500 }
     );
   }

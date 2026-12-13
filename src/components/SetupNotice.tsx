@@ -11,16 +11,16 @@ export function SetupNotice({ context }: { context?: string }) {
             Supabase connection not configured yet{context ? ` — ${context}` : ""}
           </p>
           <p className="text-amber-900/90 leading-relaxed">
-            BillLive never serves hardcoded fake records as live financial data. To connect your database, copy{" "}
-            <code className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-mono">.env.example</code> to{" "}
-            <code className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-mono">.env.local</code>, add your Supabase project URL, anon key, and server-only service role key, then run the SQL migrations in{" "}
+            Copy <code className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-mono">.env.example</code> to{" "}
+            <code className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-mono">.env.local</code>, add your Supabase project URL, anon key, server-only service role key, and{" "}
+            <code className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-mono">BILLLIVE_TOKEN_SECRET</code>, then run the SQL migrations in{" "}
             <code className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-mono">supabase/migrations/</code>.
           </p>
           <div className="rounded-md bg-slate-900 text-slate-100 p-3 text-xs font-mono flex items-start gap-2">
             <Terminal className="h-3.5 w-3.5 text-teal-400 shrink-0 mt-0.5" />
             <div>
               <div>cp .env.example .env.local</div>
-              <div>node --env-file=.env.local scripts/seed-demo.mjs</div>
+              <div>node --env-file=.env.local scripts/create-hospital.mjs</div>
               <div>npm run dev</div>
             </div>
           </div>

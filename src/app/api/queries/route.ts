@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { createQuerySchema } from "@/lib/validators";
+import { safeApiError } from "@/lib/api-errors";
 
 export async function POST(request: Request) {
   try {
@@ -51,7 +52,7 @@ export async function POST(request: Request) {
       .single();
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 400 });
+      return NextResponse.json({ error: safeApiError(error, "Could not create billing query.") }, { status: 400 });
     }
 
     if (parsed.data.description) {
@@ -66,7 +67,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, query });
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to create billing query." },
+      { error: safeApiError(err, "Failed to create billing query.") },
       { status: 500 }
     );
   }

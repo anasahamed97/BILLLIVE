@@ -5,20 +5,14 @@ export const loginSchema = z.object({
   password: z.string().min(6, "Password must be at least 6 characters."),
 });
 
-export const phoneOtpRequestSchema = z.object({
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+?[0-9]{10,14}$/, "Enter a valid mobile number (e.g. +919820011001)."),
+export const emailOtpRequestSchema = z.object({
+  email: z.string().trim().email("Enter a valid registered email address."),
   qrToken: z.string().trim().optional(),
 });
 
-export const phoneOtpVerifySchema = z.object({
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+?[0-9]{10,14}$/, "Enter a valid mobile number."),
-  otp: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit verification code."),
+export const emailOtpVerifySchema = z.object({
+  email: z.string().trim().email("Enter a valid registered email address."),
+  otp: z.string().trim().regex(/^\d{8}$/, "Enter the 8-digit verification code."),
   qrToken: z.string().trim().optional(),
 });
 
@@ -152,6 +146,7 @@ export const createServiceSchema = z.object({
 
 export const registerPatientSchema = z.object({
   display_name: z.string().trim().min(2).max(120),
+  email: z.string().trim().email("Enter a valid patient email address."),
   phone: z.string().trim().regex(/^\+?[0-9]{10,14}$/, "Enter a valid mobile number (e.g. +919820011009)."),
   department_id: z.string().uuid(),
   ward_label: z.string().trim().min(2).max(80).default("General Ward"),

@@ -84,8 +84,7 @@ with checks(test_no, test_name, status, detail) as (
     'billing_queries',
     'procedure_estimates',
     'audit_events',
-    'qr_access_tokens',
-    'simulated_otps'
+    'qr_access_tokens'
   ]) as tbl
   left join pg_namespace n on n.nspname = 'public'
   left join pg_class c on c.relnamespace = n.oid and c.relname = tbl

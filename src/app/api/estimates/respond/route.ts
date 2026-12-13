@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { respondEstimateSchema } from "@/lib/validators";
+import { safeApiError } from "@/lib/api-errors";
 
 export async function POST(request: Request) {
   try {
@@ -28,13 +29,13 @@ export async function POST(request: Request) {
     });
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 400 });
+      return NextResponse.json({ error: safeApiError(error, "Could not record acknowledgement.") }, { status: 400 });
     }
 
     return NextResponse.json({ ok: true, acknowledgement: data });
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to record response." },
+      { error: safeApiError(err, "Failed to record response.") },
       { status: 500 }
     );
   }

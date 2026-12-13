@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { createStaffSchema } from "@/lib/validators";
+import { safeApiError } from "@/lib/api-errors";
 
 export async function POST(request: Request) {
   try {
@@ -52,7 +53,7 @@ export async function POST(request: Request) {
 
     if (authErr || !createdAuth.user) {
       return NextResponse.json(
-        { error: authErr?.message || "Failed to create auth user." },
+        { error: safeApiError(authErr, "Failed to create auth user.") },
         { status: 400 }
       );
     }
@@ -72,7 +73,8 @@ export async function POST(request: Request) {
       .single();
 
     if (profErr) {
-      return NextResponse.json({ error: profErr.message }, { status: 400 });
+      await admin.auth.admin.deleteUser(createdAuth.user.id);
+      return NextResponse.json({ error: safeApiError(profErr, "Failed to save staff profile.") }, { status: 400 });
     }
 
     await admin.from("audit_events").insert({
@@ -92,7 +94,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, profile });
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to create staff account." },
+      { error: safeApiError(err, "Failed to create staff account.") },
       { status: 500 }
     );
   }

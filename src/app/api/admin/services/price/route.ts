@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { rupeesToPaise } from "@/lib/money";
+import { safeApiError } from "@/lib/api-errors";
 
 export async function PATCH(request: Request) {
   try {
@@ -28,13 +29,13 @@ export async function PATCH(request: Request) {
     });
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 400 });
+      return NextResponse.json({ error: safeApiError(error, "Could not update service price.") }, { status: 400 });
     }
 
     return NextResponse.json({ ok: true, service: data });
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to update price." },
+      { error: safeApiError(err, "Failed to update price.") },
       { status: 500 }
     );
   }

@@ -2,20 +2,21 @@ import { NextResponse } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
-import { phoneOtpVerifySchema, normalizePhoneE164 } from "@/lib/validators";
+import { emailOtpVerifySchema } from "@/lib/validators";
 import { hashToken } from "@/lib/security";
+import { checkRateLimit, resetRateLimit } from "@/lib/rate-limit";
 
 export async function POST(request: Request) {
   if (!isSupabaseConfigured()) {
     return NextResponse.json(
-      { error: "Supabase is not configured yet." },
+      { error: "Authentication service is not configured." },
       { status: 503 }
     );
   }
 
   try {
     const body = await request.json();
-    const parsed = phoneOtpVerifySchema.safeParse(body);
+    const parsed = emailOtpVerifySchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
         { error: parsed.error.issues[0]?.message || "Invalid verification input." },
@@ -23,114 +24,102 @@ export async function POST(request: Request) {
       );
     }
 
-    const phone = normalizePhoneE164(parsed.data.phone);
+    const email = parsed.data.email.trim().toLowerCase();
+
+    // Server-side rate limit: max 5 verification attempts per 10 minutes per email
+    const limit = checkRateLimit(`otp-verify:${email}`, 5, 10 * 60 * 1000);
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: `Too many verification attempts. Try again in ${limit.retryAfterSeconds} seconds.` },
+        { status: 429 }
+      );
+    }
+
     const admin = createAdminSupabase();
 
-    // Check QR token if provided
+    // Validate QR token if provided
+    let qrAdmissionId: string | null = null;
     if (parsed.data.qrToken) {
       const tokenHash = hashToken(parsed.data.qrToken);
       const { data: qrRow } = await admin
         .from("qr_access_tokens")
-        .select("id, expires_at, revoked_at")
+        .select("id, admission_id, expires_at, revoked_at")
         .eq("token_hash", tokenHash)
         .maybeSingle();
 
-      if (!qrRow || qrRow.revoked_at || new Date(qrRow.expires_at).getTime() < Date.now()) {
+      if (!qrRow || qrRow.revoked_at || new Date(qrRow.expires_at).getTime() <= Date.now()) {
         return NextResponse.json(
-          { error: "Invalid, expired, or revoked QR access token." },
+          { error: "This QR access token is invalid, expired, or has been revoked." },
           { status: 401 }
         );
       }
+      qrAdmissionId = qrRow.admission_id;
     }
 
-    // Atomically verify & consume OTP on PostgreSQL (rate-limited & race-safe)
-    const otpHash = hashToken(`otp:${parsed.data.otp}`);
-    const { data: otpRes, error: otpRpcErr } = await admin.rpc("consume_simulated_otp", {
-      p_phone_e164: phone,
-      p_otp_hash: otpHash,
+    // Verify 6-digit email OTP with Supabase Auth on the server
+    const supabase = await createServerSupabase();
+    const { data: verifyData, error: verifyErr } = await supabase.auth.verifyOtp({
+      email,
+      token: parsed.data.otp,
+      type: "email",
     });
 
-    if (otpRpcErr) {
-      return NextResponse.json({ error: otpRpcErr.message }, { status: 500 });
-    }
-
-    const result = otpRes as { ok?: boolean; status?: number; error?: string } | null;
-    if (!result?.ok) {
+    if (verifyErr || !verifyData.user) {
       return NextResponse.json(
-        { error: result?.error || "OTP verification failed." },
-        { status: result?.status || 401 }
+        { error: "Invalid or expired verification code." },
+        { status: 401 }
       );
     }
 
-    // Look up patient's linked profile strictly by profile_id (never trust profiles.email)
-    const { data: patient } = await admin
-      .from("patients")
-      .select("id, profile_id")
-      .eq("phone_e164", phone)
-      .maybeSingle();
+    const userId = verifyData.user.id;
 
-    if (!patient?.profile_id) {
-      return NextResponse.json(
-        { error: "Patient account is not linked to an auth login." },
-        { status: 404 }
-      );
-    }
-
+    // Enforce active patient role
     const { data: profile } = await admin
       .from("profiles")
       .select("id, role, active")
-      .eq("id", patient.profile_id)
+      .eq("id", userId)
       .maybeSingle();
 
     if (!profile || !profile.active || profile.role !== "patient") {
+      await supabase.auth.signOut();
       return NextResponse.json(
         { error: "OTP login is permitted only for active patient accounts." },
         { status: 403 }
       );
     }
 
-    // Fetch authoritative auth email directly from Supabase Auth by profile_id
-    const { data: authUserData, error: authUserErr } = await admin.auth.admin.getUserById(
-      patient.profile_id
-    );
-    const email = authUserData?.user?.email;
-    if (authUserErr || !email) {
-      return NextResponse.json(
-        { error: "Patient auth user could not be verified." },
-        { status: 404 }
-      );
+    // Verify signed-in patient owns the admission in the QR token (if QR flow)
+    if (qrAdmissionId) {
+      const { data: patient } = await admin
+        .from("patients")
+        .select("id")
+        .eq("profile_id", userId)
+        .maybeSingle();
+
+      const { data: adm } = await admin
+        .from("admissions")
+        .select("patient_id")
+        .eq("id", qrAdmissionId)
+        .maybeSingle();
+
+      if (!patient || !adm || adm.patient_id !== patient.id) {
+        await supabase.auth.signOut();
+        return NextResponse.json(
+          { error: "You are not authorized to access this QR admission record." },
+          { status: 403 }
+        );
+      }
     }
 
-    // Mint a real Supabase Auth session using server-side magiclink token hash
-    const { data: linkData, error: linkError } = await admin.auth.admin.generateLink({
-      type: "magiclink",
-      email,
-    });
-
-    if (linkError || !linkData?.properties?.hashed_token) {
-      return NextResponse.json(
-        { error: linkError?.message || "Failed to create login session." },
-        { status: 500 }
-      );
-    }
-
-    const supabase = await createServerSupabase();
-    const { error: verifyErr } = await supabase.auth.verifyOtp({
-      type: "magiclink",
-      token_hash: linkData.properties.hashed_token,
-    });
-
-    if (verifyErr) {
-      return NextResponse.json({ error: verifyErr.message }, { status: 500 });
-    }
+    resetRateLimit(`otp-verify:${email}`);
 
     return NextResponse.json({
       ok: true,
       redirectTo: "/patient/dashboard",
     });
-  } catch (err) {
+  } catch {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "OTP verification failed." },
+      { error: "Verification failed. Please try again." },
       { status: 500 }
     );
   }

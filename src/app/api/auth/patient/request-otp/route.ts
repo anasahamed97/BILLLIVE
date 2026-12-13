@@ -1,33 +1,49 @@
 import { NextResponse } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase/admin";
-import { isSupabaseConfigured, isDemoMode } from "@/lib/supabase/config";
-import { phoneOtpRequestSchema, normalizePhoneE164 } from "@/lib/validators";
-import { generateSimulatedOtp, hashToken } from "@/lib/security";
+import { createServerSupabase } from "@/lib/supabase/server";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { emailOtpRequestSchema } from "@/lib/validators";
+import { hashToken } from "@/lib/security";
+import { checkRateLimit } from "@/lib/rate-limit";
 
-const SEEDED_DEMO_PHONES = new Set(["+919820011001", "+919820011002"]);
+const GENERIC_OTP_RESPONSE = {
+  ok: true,
+  message:
+    "If an active patient account is registered for this email, an 8-digit verification code has been sent.",
+};
 
 export async function POST(request: Request) {
   if (!isSupabaseConfigured()) {
     return NextResponse.json(
-      { error: "Supabase is not configured yet. Add credentials to .env.local." },
+      { error: "Authentication service is not configured." },
       { status: 503 }
     );
   }
 
   try {
     const body = await request.json();
-    const parsed = phoneOtpRequestSchema.safeParse(body);
+    const parsed = emailOtpRequestSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
-        { error: parsed.error.issues[0]?.message || "Invalid phone number." },
+        { error: parsed.error.issues[0]?.message || "Enter a valid email address." },
         { status: 400 }
       );
     }
 
-    const phone = normalizePhoneE164(parsed.data.phone);
+    const email = parsed.data.email.trim().toLowerCase();
+
+    // Server-side rate limit: max 3 OTP requests per 10 minutes per email
+    const limit = checkRateLimit(`otp-req:${email}`, 3, 10 * 60 * 1000);
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: `Too many code requests. Please wait ${limit.retryAfterSeconds} seconds before trying again.` },
+        { status: 429 }
+      );
+    }
+
     const admin = createAdminSupabase();
 
-    // If a QR token was provided, validate its hash, expiration, and revocation BEFORE sending OTP
+    // If a QR token was provided, validate its hash, expiration, and revocation upfront
     let qrAdmissionId: string | null = null;
     if (parsed.data.qrToken) {
       const tokenHash = hashToken(parsed.data.qrToken);
@@ -37,33 +53,36 @@ export async function POST(request: Request) {
         .eq("token_hash", tokenHash)
         .maybeSingle();
 
-      if (!qrRow) {
-        return NextResponse.json({ error: "Invalid QR access token." }, { status: 401 });
-      }
-      if (qrRow.revoked_at || new Date(qrRow.expires_at).getTime() < Date.now()) {
+      if (!qrRow || qrRow.revoked_at || new Date(qrRow.expires_at).getTime() <= Date.now()) {
         return NextResponse.json(
-          { error: "This QR access token has expired or been revoked." },
+          { error: "This QR access token is invalid, expired, or has been revoked." },
           { status: 401 }
         );
       }
       qrAdmissionId = qrRow.admission_id;
     }
 
-    // Look up patient registered at admission
-    const { data: patient } = await admin
-      .from("patients")
-      .select("id, hospital_id, profile_id, is_demo")
-      .eq("phone_e164", phone)
+    // Check active patient profile without leaking registration status
+    const { data: profile } = await admin
+      .from("profiles")
+      .select("id, role, active")
+      .ilike("email", email)
       .maybeSingle();
 
-    if (!patient || !patient.profile_id) {
-      return NextResponse.json(
-        { error: "No registered admission found for this phone number." },
-        { status: 404 }
-      );
+    if (!profile || !profile.active || profile.role !== "patient") {
+      return NextResponse.json(GENERIC_OTP_RESPONSE);
     }
 
-    // If QR token belongs to a specific admission, enforce patient match
+    const { data: patient } = await admin
+      .from("patients")
+      .select("id")
+      .eq("profile_id", profile.id)
+      .maybeSingle();
+
+    if (!patient) {
+      return NextResponse.json(GENERIC_OTP_RESPONSE);
+    }
+
     if (qrAdmissionId) {
       const { data: adm } = await admin
         .from("admissions")
@@ -72,41 +91,23 @@ export async function POST(request: Request) {
         .maybeSingle();
 
       if (!adm || adm.patient_id !== patient.id) {
-        return NextResponse.json(
-          { error: "Phone number does not match the patient registered for this QR token." },
-          { status: 403 }
-        );
+        return NextResponse.json(GENERIC_OTP_RESPONSE);
       }
     }
 
-    const { code, hash } = generateSimulatedOtp();
-    const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
-
-    const { error: rpcErr } = await admin.rpc("request_simulated_otp", {
-      p_phone_e164: phone,
-      p_otp_hash: hash,
-      p_expires_at: expiresAt,
+    // Send real 6-digit email OTP via Supabase Auth (custom SMTP configured in dashboard)
+    const supabase = await createServerSupabase();
+    await supabase.auth.signInWithOtp({
+      email,
+      options: {
+        shouldCreateUser: false,
+      },
     });
 
-    if (rpcErr) {
-      const status = rpcErr.message.includes("Too many OTP requests") ? 429 : 500;
-      return NextResponse.json({ error: rpcErr.message }, { status });
-    }
-
-    // Only expose simulated_otp when demo mode is enabled AND the phone is a seeded synthetic demo number
-    const isSeededDemoPhone = Boolean(patient.is_demo) && SEEDED_DEMO_PHONES.has(phone);
-    const allowExposeCode = isDemoMode() && isSeededDemoPhone;
-
-    return NextResponse.json({
-      ok: true,
-      simulated: true,
-      message: "DEMO: Simulated OTP generated (no real SMS sent).",
-      expires_at: expiresAt,
-      simulated_otp: allowExposeCode ? code : undefined,
-    });
-  } catch (err) {
+    return NextResponse.json(GENERIC_OTP_RESPONSE);
+  } catch {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to request OTP." },
+      { error: "Unable to process verification request." },
       { status: 500 }
     );
   }

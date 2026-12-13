@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { emergencyOverrideSchema } from "@/lib/validators";
+import { safeApiError } from "@/lib/api-errors";
 
 export async function POST(request: Request) {
   try {
@@ -27,13 +28,13 @@ export async function POST(request: Request) {
     });
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 400 });
+      return NextResponse.json({ error: safeApiError(error, "Could not record emergency override.") }, { status: 400 });
     }
 
     return NextResponse.json({ ok: true, override: data });
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to record emergency override." },
+      { error: safeApiError(err, "Failed to record emergency override.") },
       { status: 500 }
     );
   }

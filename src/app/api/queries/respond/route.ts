@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { respondQuerySchema } from "@/lib/validators";
+import { safeApiError } from "@/lib/api-errors";
 
 export async function POST(request: Request) {
   try {
@@ -49,7 +50,7 @@ export async function POST(request: Request) {
     });
 
     if (msgErr) {
-      return NextResponse.json({ error: msgErr.message }, { status: 403 });
+      return NextResponse.json({ error: safeApiError(msgErr, "Not authorized to respond to this query.") }, { status: 403 });
     }
 
     // Billing/Admin can update status and resolution note
@@ -68,7 +69,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true });
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to send response." },
+      { error: safeApiError(err, "Failed to send response.") },
       { status: 500 }
     );
   }

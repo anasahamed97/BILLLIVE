@@ -3,10 +3,10 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Activity, ArrowLeft, KeyRound, Mail, Smartphone, ShieldCheck } from "lucide-react";
+import { Activity, ArrowLeft, KeyRound, Mail } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { isSupabaseConfigured, isDemoMode } from "@/lib/supabase/config";
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Label } from "@/components/ui/primitives";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { Button, Card, CardContent, CardHeader, CardTitle, Input, Label } from "@/components/ui/primitives";
 import { SetupNotice } from "@/components/SetupNotice";
 
 type LoginTab = "hospital" | "patient";
@@ -14,15 +14,14 @@ type LoginTab = "hospital" | "patient";
 export default function LoginPage() {
   const router = useRouter();
   const configured = isSupabaseConfigured();
-  const demo = isDemoMode();
 
   const [tab, setTab] = useState<LoginTab>("hospital");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [phone, setPhone] = useState("+919820011001");
+  const [patientEmail, setPatientEmail] = useState("");
   const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
-  const [simulatedCode, setSimulatedCode] = useState<string | null>(null);
+  const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -36,7 +35,7 @@ export default function LoginPage() {
         email: email.trim(),
         password,
       });
-      if (signInErr) throw signInErr;
+      if (signInErr) throw new Error("Invalid hospital email or password.");
 
       const { data: profile, error: profErr } = await supabase
         .from("profiles")
@@ -67,20 +66,20 @@ export default function LoginPage() {
   async function handleRequestOtp(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    setSimulatedCode(null);
+    setInfoMessage(null);
     setLoading(true);
     try {
       const res = await fetch("/api/auth/patient/request-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone }),
+        body: JSON.stringify({ email: patientEmail }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to request OTP.");
+      if (!res.ok) throw new Error(data.error || "Unable to send verification code.");
       setOtpSent(true);
-      if (data.simulated_otp) setSimulatedCode(data.simulated_otp);
+      setInfoMessage(data.message);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to send simulated OTP.");
+      setError(err instanceof Error ? err.message : "Failed to send verification code.");
     } finally {
       setLoading(false);
     }
@@ -94,10 +93,10 @@ export default function LoginPage() {
       const res = await fetch("/api/auth/patient/verify-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone, otp }),
+        body: JSON.stringify({ email: patientEmail, otp }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "OTP verification failed.");
+      if (!res.ok) throw new Error(data.error || "Verification failed.");
       router.push(data.redirectTo || "/patient/dashboard");
       router.refresh();
     } catch (err) {
@@ -118,7 +117,6 @@ export default function LoginPage() {
             <ArrowLeft className="h-3.5 w-3.5" />
             Back to BillLive
           </Link>
-          {demo && <Badge variant="amber">DEMO Mode</Badge>}
         </div>
 
         <div className="flex items-center gap-3">
@@ -166,21 +164,12 @@ export default function LoginPage() {
                     : "text-slate-600 hover:text-slate-900"
                 }`}
               >
-                Patient (OTP)
+                Patient (Email OTP)
               </button>
             </div>
             <CardTitle className="pt-3 flex items-center gap-2">
-              {tab === "hospital" ? (
-                <>
-                  <Mail className="h-4 w-4 text-teal-700" />
-                  Hospital Email Sign In
-                </>
-              ) : (
-                <>
-                  <Smartphone className="h-4 w-4 text-teal-700" />
-                  Patient Phone Verification
-                </>
-              )}
+              <Mail className="h-4 w-4 text-teal-700" />
+              {tab === "hospital" ? "Hospital Email Sign In" : "Patient Email Verification"}
             </CardTitle>
           </CardHeader>
 
@@ -198,7 +187,7 @@ export default function LoginPage() {
                   <Input
                     id="email"
                     type="email"
-                    placeholder="billing@demo.billlive.in"
+                    placeholder="staff@hospital.org"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required
@@ -221,50 +210,42 @@ export default function LoginPage() {
               </form>
             ) : (
               <div className="space-y-4">
-                <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900 flex items-start gap-2">
-                  <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5 text-amber-700" />
-                  <span>
-                    <strong>Simulated OTP (DEMO):</strong> No real SMS is sent. After requesting a code, the one-time demo verification code is shown on screen to complete a real Supabase login session.
-                  </span>
-                </div>
+                <p className="text-xs text-slate-600">
+                  Enter the email address registered at admission. We will send an 8-digit one-time verification code to your inbox.
+                </p>
 
                 {!otpSent ? (
                   <form onSubmit={handleRequestOtp} className="space-y-4">
                     <div>
-                      <Label htmlFor="phone">Registered Admission Mobile Number</Label>
+                      <Label htmlFor="patientEmail">Registered Patient Email</Label>
                       <Input
-                        id="phone"
-                        type="tel"
-                        placeholder="+919820011001"
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
+                        id="patientEmail"
+                        type="email"
+                        placeholder="patient@example.com"
+                        value={patientEmail}
+                        onChange={(e) => setPatientEmail(e.target.value)}
                         required
                       />
                     </div>
                     <Button type="submit" className="w-full" disabled={loading || !configured}>
-                      {loading ? "Generating simulated OTP…" : "Request Verification Code"}
+                      {loading ? "Sending verification code…" : "Send 8-Digit Code"}
                     </Button>
                   </form>
                 ) : (
                   <form onSubmit={handleVerifyOtp} className="space-y-4">
-                    {simulatedCode && (
-                      <div className="rounded-md border border-teal-200 bg-teal-50 p-3 text-center">
-                        <div className="text-[11px] font-medium text-teal-800 uppercase tracking-wider">
-                          Simulated Demo OTP
-                        </div>
-                        <div className="mt-1 text-2xl font-bold tracking-[0.25em] text-teal-900 tabular-nums">
-                          {simulatedCode}
-                        </div>
+                    {infoMessage && (
+                      <div className="rounded-md border border-teal-200 bg-teal-50 px-3 py-2 text-xs text-teal-900">
+                        {infoMessage}
                       </div>
                     )}
                     <div>
-                      <Label htmlFor="otp">6-Digit Verification Code</Label>
+                      <Label htmlFor="otp">8-Digit Verification Code</Label>
                       <Input
                         id="otp"
                         type="text"
                         inputMode="numeric"
-                        maxLength={6}
-                        placeholder="Enter 6-digit code"
+                        maxLength={8}
+                        placeholder="Enter 8-digit code"
                         value={otp}
                         onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
                         required
@@ -277,12 +258,12 @@ export default function LoginPage() {
                         onClick={() => {
                           setOtpSent(false);
                           setOtp("");
-                          setSimulatedCode(null);
+                          setInfoMessage(null);
                         }}
                       >
                         Change
                       </Button>
-                      <Button type="submit" className="flex-1" disabled={loading || otp.length !== 6}>
+                      <Button type="submit" className="flex-1" disabled={loading || otp.length !== 8}>
                         <KeyRound className="h-4 w-4" />
                         {loading ? "Verifying…" : "Verify & Open Bill"}
                       </Button>
@@ -293,24 +274,6 @@ export default function LoginPage() {
             )}
           </CardContent>
         </Card>
-
-        {demo && (
-          <Card className="bg-slate-900 text-slate-100 border-slate-800">
-            <CardContent className="p-4 text-[11px] space-y-1.5">
-              <div className="font-semibold text-teal-300 uppercase tracking-wider">
-                Synthetic Demo Accounts (after seed-demo.mjs)
-              </div>
-              <div className="grid grid-cols-1 gap-1 font-mono text-slate-300">
-                <div>Admin: admin@demo.billlive.in / BillLive#Admin2026</div>
-                <div>Billing: billing@demo.billlive.in / BillLive#Bill2026</div>
-                <div>Diag Staff: staff.diag@demo.billlive.in / BillLive#Staff2026</div>
-                <div>Card Staff: staff.card@demo.billlive.in / BillLive#Staff2026</div>
-                <div>Patient A: +919820011001 (Aarav Kulkarni · OTP)</div>
-                <div>Patient B: +919820011002 (Priya Deshmukh · OTP)</div>
-              </div>
-            </CardContent>
-          </Card>
-        )}
       </div>
     </div>
   );
